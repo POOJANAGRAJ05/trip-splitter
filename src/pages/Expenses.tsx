@@ -9,14 +9,14 @@ import {
 } from "../features/expenses/expenseSlice";
 import { calculateBalances } from "../utils/balance";
 import { formatMoney } from "../utils/money";
-import { splitEqually } from "../utils/split";
 import type {
   Expense,
   ExpenseCategory,
-  ExpenseShare,
+  ExpenseSplit,
   Settlement,
-  SplitMode,
 } from "../features/expenses/types";
+
+type EditSplitMode = ExpenseSplit["type"];
 
 const categories: ExpenseCategory[] = [
   "Food",
@@ -63,7 +63,8 @@ function Expenses() {
   const [editPaidBy, setEditPaidBy] = useState("");
   const [editDate, setEditDate] = useState("");
   const [editCategory, setEditCategory] = useState<ExpenseCategory>("Food");
-  const [editSplitMode, setEditSplitMode] = useState<SplitMode>("equal");
+  const [editSplitMode, setEditSplitMode] =
+    useState<EditSplitMode>("equal");
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [exactShares, setExactShares] = useState<Record<string, string>>({});
   const [percentages, setPercentages] = useState<Record<string, string>>({});
@@ -107,10 +108,7 @@ function Expenses() {
   const debtors = members
     .map((member) => ({
       member,
-      remaining: Math.max(
-        0,
-        -(adjustedBalances[member.id] ?? 0),
-      ),
+      remaining: Math.max(0, -(adjustedBalances[member.id] ?? 0)),
     }))
     .filter((person) => person.remaining > 0);
 
@@ -118,10 +116,7 @@ function Expenses() {
   const creditors = members
     .map((member) => ({
       member,
-      remaining: Math.max(
-        0,
-        adjustedBalances[member.id] ?? 0,
-      ),
+      remaining: Math.max(0, adjustedBalances[member.id] ?? 0),
     }))
     .filter((person) => person.remaining > 0);
 
@@ -218,26 +213,33 @@ function Expenses() {
     setEditPaidBy(expense.paidBy);
     setEditDate(expense.date);
     setEditCategory(expense.category);
-    setEditSplitMode(expense.splitMode);
+    setEditSplitMode(expense.split.type);
 
-    const memberIds = expense.shares.map((share) => share.memberId);
-    setSelectedMemberIds(memberIds);
-
+    let memberIds: string[];
     const exactValues: Record<string, string> = {};
     const percentageValues: Record<string, string> = {};
 
-    expense.shares.forEach((share) => {
-      exactValues[share.memberId] = (share.amountPaise / 100).toFixed(2);
+    if (expense.split.type === "equal") {
+      memberIds = expense.split.memberIds;
+    } else if (expense.split.type === "exact") {
+      memberIds = Object.keys(expense.split.shares);
 
-      percentageValues[share.memberId] =
-        expense.amountPaise > 0
-          ? (
-              (share.amountPaise / expense.amountPaise) *
-              100
-            ).toFixed(6)
-          : "0";
-    });
+      for (const memberId of memberIds) {
+        exactValues[memberId] = (
+          expense.split.shares[memberId] / 100
+        ).toFixed(2);
+      }
+    } else {
+      memberIds = Object.keys(expense.split.shares);
 
+      for (const memberId of memberIds) {
+        percentageValues[memberId] = String(
+          expense.split.shares[memberId],
+        );
+      }
+    }
+
+    setSelectedMemberIds(memberIds);
     setExactShares(exactValues);
     setPercentages(percentageValues);
     setEditError("");
@@ -268,13 +270,24 @@ function Expenses() {
 
     const amountPaise = toPaise(editAmount);
 
-    if (!editDescription.trim()) {
-      setEditError("Please enter an expense description.");
+    if (
+      !editDescription.trim() ||
+      editDescription.trim().length > 60
+    ) {
+      setEditError(
+        "Description is required and must be at most 60 characters.",
+      );
       return;
     }
 
-    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
-      setEditError("Please enter a valid amount greater than zero.");
+    if (
+      !Number.isSafeInteger(amountPaise) ||
+      amountPaise <= 0 ||
+      amountPaise > 100000000
+    ) {
+      setEditError(
+        "Please enter a valid amount greater than ₹0 and at most ₹10,00,000.",
+      );
       return;
     }
 
@@ -293,38 +306,46 @@ function Expenses() {
       return;
     }
 
-    if (selectedMemberIds.length === 0) {
+    if (
+      selectedMemberIds.length === 0 ||
+      new Set(selectedMemberIds).size !== selectedMemberIds.length
+    ) {
       setEditError("Please select at least one member for the split.");
       return;
     }
 
-    let finalShares: ExpenseShare[] = [];
+    let finalSplit: ExpenseSplit;
 
-    // Split equally.
     if (editSplitMode === "equal") {
-      finalShares = splitEqually(amountPaise, selectedMemberIds);
-    }
+      finalSplit = {
+        type: "equal",
+        memberIds: selectedMemberIds,
+      };
+    } else if (editSplitMode === "exact") {
+      const exactAmounts: Record<string, number> = {};
 
-    // Split using exact amounts.
-    if (editSplitMode === "exact") {
-      const exactAmounts = selectedMemberIds.map((memberId) => ({
-        memberId,
-        amountPaise: toPaise(exactShares[memberId] ?? ""),
-      }));
+      for (const memberId of selectedMemberIds) {
+        const value = exactShares[memberId] ?? "";
 
-      if (
-        exactAmounts.some(
-          (share) =>
-            !Number.isSafeInteger(share.amountPaise) ||
-            share.amountPaise < 0,
-        )
-      ) {
-        setEditError("Please enter valid amounts for every selected member.");
-        return;
+        if (!/^\d+(\.\d{1,2})?$/.test(value.trim())) {
+          setEditError(
+            "Please enter valid amounts for every selected member.",
+          );
+          return;
+        }
+
+        const sharePaise = toPaise(value);
+
+        if (!Number.isSafeInteger(sharePaise) || sharePaise < 0) {
+          setEditError("Share amounts cannot be negative.");
+          return;
+        }
+
+        exactAmounts[memberId] = sharePaise;
       }
 
-      const totalShares = exactAmounts.reduce(
-        (total, share) => total + share.amountPaise,
+      const totalShares = Object.values(exactAmounts).reduce(
+        (total, amount) => total + amount,
         0,
       );
 
@@ -335,73 +356,44 @@ function Expenses() {
         return;
       }
 
-      finalShares = exactAmounts;
-    }
+      finalSplit = {
+        type: "exact",
+        shares: exactAmounts,
+      };
+    } else {
+      const percentageAmounts: Record<string, number> = {};
 
-    // Split using percentages.
-    if (editSplitMode === "percent") {
-      const percentageValues = selectedMemberIds.map((memberId) => ({
-        memberId,
-        percentage: Number(percentages[memberId] ?? ""),
-      }));
+      for (const memberId of selectedMemberIds) {
+        const value = percentages[memberId] ?? "";
 
-      if (
-        percentageValues.some(
-          (share) =>
-            !Number.isFinite(share.percentage) ||
-            share.percentage < 0 ||
-            share.percentage > 100,
-        )
-      ) {
-        setEditError("Please enter valid percentages between 0 and 100.");
+        if (
+          !/^\d+(\.\d{1,2})?$/.test(value.trim()) ||
+          !Number.isFinite(Number(value)) ||
+          Number(value) < 0 ||
+          Number(value) > 100
+        ) {
+          setEditError(
+            "Please enter valid percentages between 0 and 100, with at most 2 decimal places.",
+          );
+          return;
+        }
+
+        percentageAmounts[memberId] = Number(value);
+      }
+
+      const totalPercentage = Object.values(
+        percentageAmounts,
+      ).reduce((total, percentage) => total + percentage, 0);
+
+      if (Math.abs(totalPercentage - 100) > 0.000001) {
+        setEditError("The percentages must add up to exactly 100%.");
         return;
       }
 
-      const totalPercentage = percentageValues.reduce(
-        (total, share) => total + share.percentage,
-        0,
-      );
-
-      if (Math.abs(totalPercentage - 100) > 0.001) {
-        setEditError("The percentages must add up to 100%.");
-        return;
-      }
-
-      const allocations = percentageValues.map((share) => {
-        const exactAmount =
-          (amountPaise * share.percentage) / totalPercentage;
-
-        return {
-          memberId: share.memberId,
-          amountPaise: Math.floor(exactAmount),
-          remainder: exactAmount % 1,
-        };
-      });
-
-      let remainingPaise =
-        amountPaise -
-        allocations.reduce(
-          (total, allocation) => total + allocation.amountPaise,
-          0,
-        );
-
-      allocations.sort((a, b) => b.remainder - a.remainder);
-
-      for (let index = 0; remainingPaise > 0; index++) {
-        allocations[index].amountPaise += 1;
-        remainingPaise--;
-      }
-
-      finalShares = allocations
-        .map(({ memberId, amountPaise: shareAmount }) => ({
-          memberId,
-          amountPaise: shareAmount,
-        }))
-        .sort(
-          (a, b) =>
-            selectedMemberIds.indexOf(a.memberId) -
-            selectedMemberIds.indexOf(b.memberId),
-        );
+      finalSplit = {
+        type: "percent",
+        shares: percentageAmounts,
+      };
     }
 
     const updatedExpense: Expense = {
@@ -411,8 +403,7 @@ function Expenses() {
       paidBy: editPaidBy,
       date: editDate,
       category: editCategory,
-      splitMode: editSplitMode,
-      shares: finalShares,
+      split: finalSplit,
     };
 
     dispatch(updateExpense(updatedExpense));
@@ -433,7 +424,9 @@ function Expenses() {
   }
 
   // Record a completed settlement payment.
-  function handleMarkSettled(settlement: (typeof settlements)[number]) {
+  function handleMarkSettled(
+    settlement: (typeof settlements)[number],
+  ) {
     const payment: Settlement = {
       id: crypto.randomUUID(),
       fromMemberId: settlement.fromMemberId,
@@ -651,7 +644,9 @@ function Expenses() {
                   type="text"
                   maxLength={60}
                   value={editDescription}
-                  onChange={(event) => setEditDescription(event.target.value)}
+                  onChange={(event) =>
+                    setEditDescription(event.target.value)
+                  }
                   placeholder="e.g. Dinner at beach shack"
                 />
               </div>
@@ -700,9 +695,12 @@ function Expenses() {
                 <select
                   id="editCategory"
                   value={editCategory}
-                  onChange={(event) =>
-                    setEditCategory(event.target.value as ExpenseCategory)
-                  }
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (categories.some((category) => category === value)) {
+                      setEditCategory(value as ExpenseCategory);
+                    }
+                  }}
                 >
                   {categories.map((category) => (
                     <option key={category} value={category}>
@@ -732,9 +730,16 @@ function Expenses() {
                 <select
                   id="editSplitMode"
                   value={editSplitMode}
-                  onChange={(event) =>
-                    setEditSplitMode(event.target.value as SplitMode)
-                  }
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (
+                      value === "equal" ||
+                      value === "exact" ||
+                      value === "percent"
+                    ) {
+                      setEditSplitMode(value);
+                    }
+                  }}
                 >
                   <option value="equal">Equally</option>
                   <option value="exact">Exact Amounts</option>
@@ -852,9 +857,9 @@ function Expenses() {
                       <td>{payer?.name ?? "Unknown"}</td>
                       <td>{formatMoney(expense.amountPaise)}</td>
                       <td>
-                        {expense.splitMode === "equal"
-                          ? `Equally, ${expense.shares.length} people`
-                          : expense.splitMode === "exact"
+                        {expense.split.type === "equal"
+                          ? `Equally, ${expense.split.memberIds.length} people`
+                          : expense.split.type === "exact"
                             ? "Exact amounts"
                             : "By percentage"}
                       </td>

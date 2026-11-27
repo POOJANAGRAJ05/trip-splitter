@@ -3,7 +3,6 @@ import type {
   ExpenseCategory,
   ExpenseShare,
   Member,
-  SplitMode,
 } from "../features/expenses/types";
 
 export type ExpenseFormData = {
@@ -12,7 +11,7 @@ export type ExpenseFormData = {
   paidBy: string;
   date: string;
   category: ExpenseCategory | "";
-  splitMode: SplitMode;
+  splitMode: "equal" | "exact" | "percent";
   selectedMemberIds: string[];
   shares: ExpenseShare[];
   percentages: Record<string, number>;
@@ -47,9 +46,7 @@ export function validateExpense(
   // Amount validation
   if (!Number.isSafeInteger(form.amountPaise)) {
     errors.amount = "Enter a valid amount.";
-  } else if (form.amountPaise < 0) {
-    errors.amount = "Amount must be more than ₹0.";
-  } else if (form.amountPaise === 0) {
+  } else if (form.amountPaise <= 0) {
     errors.amount = "Amount must be more than ₹0.";
   } else if (form.amountPaise > 100000000) {
     errors.amount = "Amount cannot exceed ₹10,00,000.";
@@ -85,7 +82,9 @@ export function validateExpense(
     "Other",
   ];
 
-  if (!validCategories.includes(form.category as ExpenseCategory)) {
+  if (
+    !validCategories.some((category) => category === form.category)
+  ) {
     errors.category = "Please select a category.";
   }
 
@@ -102,6 +101,7 @@ export function validateExpense(
     errors.members = "Select at least one valid member.";
   } else if (form.splitMode === "exact") {
     const shareIds = form.shares.map((share) => share.memberId);
+
     const sharesAreValid =
       form.shares.length === form.selectedMemberIds.length &&
       new Set(shareIds).size === shareIds.length &&
@@ -120,7 +120,8 @@ export function validateExpense(
     );
 
     if (!sharesAreValid) {
-      errors.shares = "Enter a valid non-negative share for each member.";
+      errors.shares =
+        "Enter a valid non-negative share for each member.";
     } else if (sharesTotal !== form.amountPaise) {
       const difference = form.amountPaise - sharesTotal;
 
@@ -143,7 +144,8 @@ export function validateExpense(
     );
 
     if (!percentagesAreValid) {
-      errors.shares = "Each percentage must be between 0 and 100 with at most 2 decimals.";
+      errors.shares =
+        "Each percentage must be between 0 and 100 with at most 2 decimals.";
     } else {
       const totalPercentage = percentageValues.reduce(
         (total, value) => total + value,
@@ -151,7 +153,8 @@ export function validateExpense(
       );
 
       if (Math.round(totalPercentage * 100) !== 10000) {
-        errors.shares = `Percentages must add up to 100%. Currently: ${totalPercentage.toFixed(2)}%.`;
+        errors.shares =
+          `Percentages must add up to 100%. Currently: ${totalPercentage.toFixed(2)}%.`;
       }
     }
   }

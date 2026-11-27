@@ -11,13 +11,28 @@ export type ExpenseCategory =
   | "Activities"
   | "Other";
 
-export type SplitMode = "equal" | "exact" | "percent";
+// Defines the three supported ways to split an expense.
+export type ExpenseSplit =
+  | {
+      type: "equal";
+      memberIds: string[];
+    }
+  | {
+      type: "exact";
+      shares: Record<string, number>;
+    }
+  | {
+      type: "percent";
+      shares: Record<string, number>;
+    };
 
+// Represents an individual member's calculated share in paise.
 export type ExpenseShare = {
   memberId: string;
   amountPaise: number;
 };
 
+// Represents an expense.
 export type Expense = {
   id: string;
   description: string;
@@ -25,8 +40,7 @@ export type Expense = {
   paidBy: string;
   date: string;
   category: ExpenseCategory;
-  splitMode: SplitMode;
-  shares: ExpenseShare[];
+  split: ExpenseSplit;
 };
 
 // Records a payment made between two trip members.

@@ -4,7 +4,7 @@
         { "id": "m2", "name": "Diya" },
         { "id": "m3", "name": "Kabir" },
         { "id": "m4", "name": "Meera" },
-        { "id": "m5", "name": "Anshuman" }
+        { "id": "m5", "name": "Rohan" }
     ],
     "expenses": [{
             "id": "e1",
@@ -13,14 +13,10 @@
             "paidBy": "m1",
             "date": "2026-03-12",
             "category": "Stay",
-            "splitMode": "equal",
-            "shares": [
-                { "memberId": "m1", "amountPaise": 480000 },
-                { "memberId": "m2", "amountPaise": 480000 },
-                { "memberId": "m3", "amountPaise": 480000 },
-                { "memberId": "m4", "amountPaise": 480000 },
-                { "memberId": "m5", "amountPaise": 480000 }
-            ]
+            "split": {
+                "type": "equal",
+                "memberIds": ["m1", "m2", "m3", "m4", "m5"]
+            }
         },
         {
             "id": "e2",
@@ -29,13 +25,10 @@
             "paidBy": "m2",
             "date": "2026-03-12",
             "category": "Food",
-            "splitMode": "equal",
-            "shares": [
-                { "memberId": "m1", "amountPaise": 81250 },
-                { "memberId": "m2", "amountPaise": 81250 },
-                { "memberId": "m3", "amountPaise": 81250 },
-                { "memberId": "m4", "amountPaise": 81250 }
-            ]
+            "split": {
+                "type": "equal",
+                "memberIds": ["m1", "m2", "m3", "m4"]
+            }
         },
         {
             "id": "e3",
@@ -44,12 +37,14 @@
             "paidBy": "m3",
             "date": "2026-03-13",
             "category": "Activities",
-            "splitMode": "exact",
-            "shares": [
-                { "memberId": "m3", "amountPaise": 350000 },
-                { "memberId": "m4", "amountPaise": 350000 },
-                { "memberId": "m5", "amountPaise": 350000 }
-            ]
+            "split": {
+                "type": "exact",
+                "shares": {
+                    "m3": 350000,
+                    "m4": 350000,
+                    "m5": 350000
+                }
+            }
         },
         {
             "id": "e4",
@@ -58,12 +53,14 @@
             "paidBy": "m5",
             "date": "2026-03-13",
             "category": "Travel",
-            "splitMode": "percent",
-            "shares": [
-                { "memberId": "m5", "amountPaise": 100000 },
-                { "memberId": "m1", "amountPaise": 50000 },
-                { "memberId": "m2", "amountPaise": 50000 }
-            ]
+            "split": {
+                "type": "percent",
+                "shares": {
+                    "m5": 50,
+                    "m1": 25,
+                    "m2": 25
+                }
+            }
         },
         {
             "id": "e5",
@@ -72,12 +69,10 @@
             "paidBy": "m4",
             "date": "2026-03-14",
             "category": "Food",
-            "splitMode": "equal",
-            "shares": [
-                { "memberId": "m1", "amountPaise": 33334 },
-                { "memberId": "m2", "amountPaise": 33333 },
-                { "memberId": "m3", "amountPaise": 33333 }
-            ]
+            "split": {
+                "type": "equal",
+                "memberIds": ["m1", "m2", "m3"]
+            }
         },
         {
             "id": "e6",
@@ -86,12 +81,14 @@
             "paidBy": "m1",
             "date": "2026-03-15",
             "category": "Travel",
-            "splitMode": "percent",
-            "shares": [
-                { "memberId": "m1", "amountPaise": 49995 },
-                { "memberId": "m2", "amountPaise": 49995 },
-                { "memberId": "m3", "amountPaise": 50009 }
-            ]
+            "split": {
+                "type": "percent",
+                "shares": {
+                    "m1": 33.33,
+                    "m2": 33.33,
+                    "m3": 33.34
+                }
+            }
         }
     ]
 }

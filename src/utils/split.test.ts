@@ -4,24 +4,34 @@ import { splitEqually } from "./split";
 
 describe("splitEqually", () => {
   it("splits an amount equally between members", () => {
-    const result = splitEqually(9000, ["m1", "m2", "m3"]);
+    const result = splitEqually(30000, ["m1", "m2", "m3"]);
 
     expect(result.map((share) => share.amountPaise)).toEqual([
-      3000, 3000, 3000,
+      10000,
+      10000,
+      10000,
     ]);
   });
 
-  it("assigns the extra paisa to the first selected member", () => {
+  it("distributes remaining paise to the first member", () => {
     const result = splitEqually(10000, ["m1", "m2", "m3"]);
 
     expect(result.map((share) => share.amountPaise)).toEqual([
-      3334, 3333, 3333,
+      3334,
+      3333,
+      3333,
     ]);
   });
 
-  it("does not allow an empty member list", () => {
+  it("throws an error when no members are selected", () => {
     expect(() => splitEqually(10000, [])).toThrow(
       "At least one member is required.",
+    );
+  });
+
+  it("throws an error when duplicate members are selected", () => {
+    expect(() => splitEqually(10000, ["m1", "m1"])).toThrow(
+      "Duplicate members are not allowed.",
     );
   });
 });

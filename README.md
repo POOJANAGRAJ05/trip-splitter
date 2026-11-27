@@ -1,22 +1,22 @@
 # Trip Splitter
 
-A simple expense-sharing application built using React, TypeScript, Redux Toolkit, and Vite. It helps a group track shared expenses and calculate who owes money and who should receive money.
+A responsive expense-sharing application built with React, TypeScript, Redux Toolkit, and Vite. It helps groups manage shared trip expenses, calculate balances, and settle payments.
 
 ## Features
 
-- Add and delete trip expenses.
-- Record who paid for each expense.
-- Split expenses equally, using exact amounts, or by percentages.
+- Create and manage trips and trip members.
+- Add, edit, and delete expenses.
+- Split expenses equally, by exact amounts, or by percentages.
 - Validate expense details and split amounts.
-- View total expenses and individual member balances.
+- View member balances and settlement summaries.
 - Filter expenses by category.
-- Store data in browser localStorage.
+- Track settlements and payment history.
+- Persist application data using browser localStorage.
 - Responsive interface for desktop and mobile.
 
 ## Tech Stack
 
-- React + TypeScript
-- Vite
+- React, TypeScript, and Vite
 - Redux Toolkit
 - React Router
 - CSS
@@ -24,8 +24,8 @@ A simple expense-sharing application built using React, TypeScript, Redux Toolki
 
 ## Getting Started
 
-1. Clone or download the project.
-2. Open the project folder in the terminal.
+1. Clone or download the repository.
+2. Open the project folder in a terminal.
 3. Install dependencies:
 
    `npm install`
@@ -34,7 +34,7 @@ A simple expense-sharing application built using React, TypeScript, Redux Toolki
 
    `npm run dev`
 
-5. Open the local URL shown in the terminal.
+5. Open the local URL displayed in the terminal.
 
 ## Available Scripts
 
@@ -42,21 +42,23 @@ A simple expense-sharing application built using React, TypeScript, Redux Toolki
 - `npm run build` – Create a production build.
 - `npm run typecheck` – Check TypeScript errors.
 - `npm run lint` – Run ESLint.
-- `npm run test` – Run unit tests.
+- `npm run test` – Run tests.
 
 ## Key Decisions
 
-1. All monetary calculations use integer paise to avoid floating-point precision issues.
-2. When an equal split has leftover paise, the first selected member receives the extra paisa.
-3. Redux Toolkit manages application state, while localStorage preserves expenses across browser refreshes.
+1. **Integer paise:** All monetary calculations use integer paise instead of floating-point rupees to avoid rounding errors.
+2. **Equal split remainder:** Any leftover paise goes to the first selected member, ensuring the shares always add up to the original expense.
+3. **State and persistence:** Redux Toolkit manages application state, while localStorage keeps trip data available after a page refresh without requiring a backend.
+
+## Known Limitations
+
+- Data is stored locally in the browser and is not synchronized between devices.
+- There is no user authentication or backend database.
 
 ## Future Improvements
 
-- Allow users to add and remove group members.
-- Add expense editing.
-- Add settlement tracking.
-- Support exporting expense reports.
+With another day, I would add expense export (CSV or PDF), improve integration testing for the expense form and settlement flows, and strengthen validation and recovery for stored data.
 
 ## AI Usage
 
-AI assistance was used for guidance during development, debugging, test creation, and documentation. The implementation and final decisions were reviewed and tested during development.
+AI tools were used for development guidance, debugging, test-writing assistance, and documentation. I reviewed and tested the implementation and made the final decisions about the application.

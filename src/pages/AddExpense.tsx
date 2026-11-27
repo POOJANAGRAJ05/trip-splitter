@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
@@ -10,14 +9,15 @@ import type {
   Expense,
   ExpenseCategory,
   ExpenseShare,
-  SplitMode,
+  ExpenseSplit,
 } from "../features/expenses/types";
-import { splitEqually } from "../utils/split";
 import {
   validateExpense,
   type ExpenseFormData,
   type ValidationErrors,
 } from "../utils/validation";
+
+type SplitMode = ExpenseSplit["type"];
 
 const categories: ExpenseCategory[] = [
   "Food",
@@ -51,18 +51,33 @@ function getInitialPercentages(
     return {};
   }
 
+  if (expense.split.type === "percent") {
+    return Object.fromEntries(
+      Object.entries(expense.split.shares).map(([memberId, percentage]) => [
+        memberId,
+        String(percentage),
+      ]),
+    );
+  }
+
+  if (expense.split.type === "equal") {
+    return {};
+  }
+
   const result: Record<string, string> = {};
   let total = 0;
 
-  expense.shares.forEach((share, index) => {
-    if (index === expense.shares.length - 1) {
-      result[share.memberId] = (100 - total).toFixed(2);
+  const shares = Object.entries(expense.split.shares);
+
+  shares.forEach(([memberId, amountPaise], index) => {
+    if (index === shares.length - 1) {
+      result[memberId] = (100 - total).toFixed(2);
     } else {
       const percentage = Number(
-        ((share.amountPaise / expense.amountPaise) * 100).toFixed(2),
+        ((amountPaise / expense.amountPaise) * 100).toFixed(2),
       );
 
-      result[share.memberId] = percentage.toFixed(2);
+      result[memberId] = percentage.toFixed(2);
       total += percentage;
     }
   });
@@ -70,15 +85,48 @@ function getInitialPercentages(
   return result;
 }
 
+function getInitialExactShares(
+  expense: Expense | undefined,
+): Record<string, string> {
+  if (!expense || expense.split.type !== "exact") {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(expense.split.shares).map(([memberId, amountPaise]) => [
+      memberId,
+      (amountPaise / 100).toFixed(2),
+    ]),
+  );
+}
+
+function getInitialSelectedMembers(
+  expense: Expense | undefined,
+): string[] {
+  if (!expense) {
+    return [];
+  }
+
+  if (expense.split.type === "equal") {
+    return expense.split.memberIds;
+  }
+
+  return Object.keys(expense.split.shares);
+}
+
 function AddExpense() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Check whether an existing expense is being edited.
-  const editingExpense = (
-    location.state as { expense?: Expense } | null
-  )?.expense;
+  const locationState = location.state;
+
+  const editingExpense =
+    locationState !== null &&
+    typeof locationState === "object" &&
+    "expense" in locationState
+      ? (locationState.expense as Expense)
+      : undefined;
 
   const activeTrip = useAppSelector((state) =>
     state.expenses.trips.find(
@@ -112,26 +160,15 @@ function AddExpense() {
   );
 
   const [splitMode, setSplitMode] = useState<SplitMode>(
-    () => editingExpense?.splitMode ?? "equal",
+    () => editingExpense?.split.type ?? "equal",
   );
 
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>(
-    () => editingExpense?.shares.map((share) => share.memberId) ?? [],
+    () => getInitialSelectedMembers(editingExpense),
   );
 
   const [exactShares, setExactShares] = useState<Record<string, string>>(
-    () => {
-      if (!editingExpense) {
-        return {};
-      }
-
-      return Object.fromEntries(
-        editingExpense.shares.map((share) => [
-          share.memberId,
-          (share.amountPaise / 100).toFixed(2),
-        ]),
-      );
-    },
+    () => getInitialExactShares(editingExpense),
   );
 
   const [percentages, setPercentages] = useState<Record<string, string>>(
@@ -187,58 +224,38 @@ function AddExpense() {
       return;
     }
 
-    let finalShares: ExpenseShare[] = [];
+    const validCategory = categories.find(
+      (item) => item === category,
+    );
+
+    if (!validCategory) {
+      return;
+    }
+
+    let finalSplit: ExpenseSplit;
 
     if (splitMode === "equal") {
-      finalShares = splitEqually(amountPaise, selectedMemberIds);
-    }
-
-    if (splitMode === "exact") {
-      finalShares = shares;
-    }
-
-    if (splitMode === "percent") {
-      const basisPoints = selectedMemberIds.map((memberId) => ({
-        memberId,
-        points: Math.round(percentageValues[memberId] * 100),
-      }));
-
-      const allocations = basisPoints.map(({ memberId, points }) => {
-        const exactAmount = (amountPaise * points) / 10000;
-
-        return {
-          memberId,
-          amountPaise: Math.floor(exactAmount),
-          remainder: exactAmount % 1,
-        };
-      });
-
-      let remainingPaise =
-        amountPaise -
-        allocations.reduce(
-          (total, allocation) => total + allocation.amountPaise,
-          0,
-        );
-
-      allocations.sort((a, b) => b.remainder - a.remainder);
-
-      for (let index = 0; remainingPaise > 0; index++) {
-        allocations[index].amountPaise += 1;
-        remainingPaise--;
-      }
-
-      finalShares = allocations.map(
-        ({ memberId, amountPaise: shareAmount }) => ({
-          memberId,
-          amountPaise: shareAmount,
-        }),
-      );
-
-      finalShares.sort(
-        (a, b) =>
-          selectedMemberIds.indexOf(a.memberId) -
-          selectedMemberIds.indexOf(b.memberId),
-      );
+      finalSplit = {
+        type: "equal",
+        memberIds: selectedMemberIds,
+      };
+    } else if (splitMode === "exact") {
+      finalSplit = {
+        type: "exact",
+        shares: Object.fromEntries(
+          shares.map((share) => [share.memberId, share.amountPaise]),
+        ),
+      };
+    } else {
+      finalSplit = {
+        type: "percent",
+        shares: Object.fromEntries(
+          selectedMemberIds.map((memberId) => [
+            memberId,
+            percentageValues[memberId],
+          ]),
+        ),
+      };
     }
 
     const expenseToSave: Expense = {
@@ -247,9 +264,8 @@ function AddExpense() {
       amountPaise,
       paidBy,
       date,
-      category: category as ExpenseCategory,
-      splitMode,
-      shares: finalShares,
+      category: validCategory,
+      split: finalSplit,
     };
 
     if (editingExpense) {
@@ -365,9 +381,13 @@ function AddExpense() {
           <select
             id="category"
             value={category}
-            onChange={(event) =>
-              setCategory(event.target.value as ExpenseCategory | "")
-            }
+            onChange={(event) => {
+              const selectedCategory = categories.find(
+                (item) => item === event.target.value,
+              );
+
+              setCategory(selectedCategory ?? "");
+            }}
             aria-invalid={Boolean(errors.category)}
           >
             <option value="">Select category</option>
@@ -402,9 +422,17 @@ function AddExpense() {
           <select
             id="splitMode"
             value={splitMode}
-            onChange={(event) =>
-              setSplitMode(event.target.value as SplitMode)
-            }
+            onChange={(event) => {
+              const selectedMode = event.target.value;
+
+              if (
+                selectedMode === "equal" ||
+                selectedMode === "exact" ||
+                selectedMode === "percent"
+              ) {
+                setSplitMode(selectedMode);
+              }
+            }}
           >
             <option value="equal">Equally</option>
             <option value="exact">Exact Amounts</option>
