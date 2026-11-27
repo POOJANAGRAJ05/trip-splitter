@@ -35,10 +35,12 @@ function isValidDate(value: unknown): value is string {
     return false;
   }
 
-  const date = new Date(`${value}T00:00:00`);
+  const date = new Date(`${value}T00:00:00Z`);
 
-  return !Number.isNaN(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value;
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+  );
 }
 
 function isMember(value: unknown): value is Member {
@@ -70,6 +72,17 @@ function isValidShares(value: unknown): value is Record<string, number> {
   );
 }
 
+// Allow tiny floating-point differences when checking decimal percentages.
+function isValidPercentage(percent: number): boolean {
+  const scaledPercent = percent * 100;
+
+  return (
+    percent >= 0 &&
+    percent <= 100 &&
+    Math.abs(scaledPercent - Math.round(scaledPercent)) < 0.000001
+  );
+}
+
 function isExpenseSplit(value: unknown): value is ExpenseSplit {
   if (!isRecord(value)) {
     return false;
@@ -94,16 +107,18 @@ function isExpenseSplit(value: unknown): value is ExpenseSplit {
   }
 
   if (value.type === "percent") {
+    if (!isValidShares(value.shares)) {
+      return false;
+    }
+
+    const percentages = Object.values(value.shares);
+
     return (
-      isValidShares(value.shares) &&
-      Object.values(value.shares).every(
-        (percent) =>
-          percent >= 0 &&
-          percent <= 100 &&
-          Math.round(percent * 100) === percent * 100,
-      ) &&
-      Object.values(value.shares).reduce((sum, percent) => sum + percent, 0) ===
-        100
+      percentages.every(isValidPercentage) &&
+      percentages.reduce(
+        (sum, percent) => sum + Math.round(percent * 100),
+        0,
+      ) === 10000
     );
   }
 
